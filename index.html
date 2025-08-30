@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Malla Curricular - Contador Público (FCEA UDELAR)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg:#f7faf9;
+      --card:#ffffff;
+      --muted:#6b7280;
+      --accent:#6ee7b7;
+      --accent-2:#a5b4fc;
+      --danger:#fca5a5;
+      --glass: rgba(255,255,255,0.6);
+      --shadow: 0 6px 18px rgba(15,23,42,0.06);
+      font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    body{background:linear-gradient(180deg,#f3f7fb 0%,var(--bg) 100%);margin:0;padding:28px;color:#0f172a}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:20px}
+    h1{font-size:20px;margin:0}
+    p.lead{margin:0;color:var(--muted)}
+    .board{display:grid;grid-auto-flow:column;gap:18px;overflow:auto;padding-bottom:12px}
+    .column{min-width:280px;background:transparent}
+    .column h2{font-size:15px;margin:0 0 8px 0;color:#0b1220}
+    .col-wrap{background:var(--card);border-radius:14px;padding:12px;box-shadow:var(--shadow);min-height:120px}
+    .subject{background:linear-gradient(180deg, #ffffff, #fbfdff);border-radius:10px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:6px;cursor:pointer;transition:transform .12s ease,box-shadow .12s;position:relative}
+    .subject:hover{transform:translateY(-4px);box-shadow:0 8px 22px rgba(15,23,42,0.08)}
+    .subject.locked{opacity:0.64;cursor:not-allowed}
+    .subject .top{display:flex;justify-content:space-between;align-items:center}
+    .title{font-weight:600;font-size:14px}
+    .meta{font-size:12px;color:var(--muted)}
+    .badge{font-size:11px;padding:4px 6px;border-radius:999px;background:#f1f5f9;color:#0f172a;align-self:flex-start}
+    .approved{border-left:6px solid var(--accent);}
+    .credits{font-weight:700;color:#0b1220}
+    .area{font-size:11px;padding:4px 6px;border-radius:6px;background:#eef2ff;display:inline-block}
+    .controls{display:flex;gap:6px;align-items:center}
+    .save-btn{background:var(--accent-2);border:none;padding:8px 12px;border-radius:8px;color:#062;cursor:pointer}
+    .clear-btn{background:transparent;border:1px solid #e6e9ef;padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+    .totals{margin-top:12px;font-size:13px;color:var(--muted)}
+    /* tooltip */
+    .tooltip{position:absolute;left:calc(100% + 8px);top:8px;background:#111827;color:#fff;padding:8px;border-radius:8px;font-size:12px;min-width:180px;z-index:40;box-shadow:0 8px 30px rgba(2,6,23,0.4);display:none}
+    .subject.locked:hover .tooltip{display:block}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    /* responsive */
+    @media (max-width:900px){.board{grid-auto-flow:row;grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Malla Curricular - Contador Público (FCEA UDELAR)</h1>
+      <p class="lead">Haz clic en una materia para marcarla aprobada. Las materias con requisitos se bloquean hasta cumplirlos.</p>
+    </div>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+      <button id="clear" class="clear-btn">Restablecer progreso</button>
+      <button id="export" class="save-btn">Exportar progreso</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="board" class="board"></div>
+    <div class="totals" id="totals"></div>
+  </main>
+
+  <footer>
+    Consejo: la lógica incluye bloqueo por asignaturas previas y por umbrales de créditos (p. ej. 160, 180). Si una materia requiere "créditos" se desbloqueará cuando el total de créditos aprobados alcance ese número.
+  </footer>
+
+  <script>
+    // Definición de la malla (id simple, título, créditos, área, prereqs (ids), minCreditsRequired)
+    const subjects = [
+      {id:'conceptos-contables', title:'Conceptos Contables', credits:10, area:'Contabilidad y Auditoría', sem:'Primer semestre'},
+      {id:'adm-gest-orga-i', title:'Administración y Gestión de las Organizaciones I', credits:10, area:'Administración', sem:'Primer semestre'},
+      {id:'microeconomia', title:'Introducción a la Microeconomía', credits:10, area:'Economía', sem:'Primer semestre'},
+      {id:'calculo-i', title:'Cálculo I', credits:10, area:'Métodos Cuantitativos', sem:'Primer semestre'},
+
+      {id:'contab-gral-i', title:'Contabilidad General I', credits:10, area:'Contabilidad y Auditoría', sem:'Segundo semestre', prereqs:['conceptos-contables']},
+      {id:'derecho-act-emp-i', title:'Derecho y Actividad Empresarial I', credits:10, area:'Impuestos y Normativa', sem:'Segundo semestre'},
+      {id:'macro', title:'Introducción a la Macroeconomía', credits:10, area:'Economía', sem:'Segundo semestre', prereqs:['microeconomia']},
+
+      {id:'contab-gral-ii', title:'Contabilidad General II', credits:10, area:'Contabilidad y Auditoría', sem:'Tercer semestre', prereqs:['contab-gral-i']},
+      {id:'derecho-act-emp-ii', title:'Derecho y Actividad Empresarial II', credits:5, area:'Impuestos y Normativa', sem:'Tercer semestre'},
+      {id:'estadistica', title:'Introducción a la Estadística', credits:10, area:'Métodos Cuantitativos', sem:'Tercer semestre', prereqs:['calculo-i']},
+      {id:'procesos-contables', title:'Procesos Contables', credits:5, area:'Contabilidad y Auditoría', sem:'Tercer semestre', prereqs:['adm-gest-orga-i','conceptos-contables']},
+
+      {id:'contab-gral-iii', title:'Contabilidad General III', credits:10, area:'Contabilidad y Auditoría', sem:'Cuarto semestre', prereqs:['contab-gral-ii']},
+      {id:'mat-financiera', title:'Matemática Financiera', credits:10, area:'Métodos Cuantitativos', sem:'Cuarto semestre', prereqs:['calculo-i','estadistica']},
+      {id:'derecho-digital-2024', title:'Derecho Digital (2024)', credits:5, area:'Gestión y Tecnología', sem:'Cuarto semestre', prereqs:['derecho-act-emp-i','derecho-act-emp-ii']},
+      {id:'leg-lab-seg-social', title:'Legislación Laboral y Seguridad Social', credits:10, area:'Impuestos y Normativa', sem:'Cuarto semestre', prereqs:['conceptos-contables','derecho-act-emp-i']},
+
+      {id:'modelos-sistemas-costos', title:'Modelos y Sistemas de Costos', credits:10, area:'Contabilidad y Auditoría', sem:'Quinto semestre', prereqs:['contab-gral-iii']},
+      {id:'derecho-tributario', title:'Derecho Tributario', credits:10, area:'Impuestos y Normativa', sem:'Quinto semestre', prereqs:['derecho-act-emp-i']},
+      {id:'contab-social-ambiental', title:'Contabilidad Social y Ambiental (2024)', credits:5, area:'Contabilidad y Auditoría', sem:'Quinto semestre', prereqs:['contab-gral-iii']},
+      {id:'etica-ejercicio', title:'Ética y Ejercicio Profesional', credits:5, area:'Actividades Integradoras', sem:'Quinto semestre', prereqs:['contab-gral-iii','derecho-act-emp-i']},
+
+      {id:'contab-superior-i', title:'Contabilidad Superior I', credits:10, area:'Contabilidad y Auditoría', sem:'Sexto semestre', prereqs:['contab-gral-iii']},
+      {id:'contab-gerencial', title:'Contabilidad Gerencial', credits:10, area:'Gestión y Tecnología', sem:'Sexto semestre', prereqs:['modelos-sistemas-costos','mat-financiera'], minCreditsRequired:160},
+      {id:'tributaria-i', title:'Tributaria I', credits:10, area:'Impuestos y Normativa', sem:'Sexto semestre', prereqs:['contab-gral-iii','derecho-tributario']},
+      {id:'adm-planificacion-fin', title:'Administración y planificación Financiera', credits:5, area:'Administración', sem:'Sexto semestre', prereqs:['mat-financiera','contab-gral-iii','estadistica'], minCreditsRequired:120},
+      {id:'control-interno', title:'Control Interno', credits:10, area:'Gestión y Tecnología', sem:'Sexto semestre', prereqs:['contab-gral-iii','procesos-contables']},
+
+      {id:'auditoria-i', title:'Auditoría I', credits:10, area:'Contabilidad y Auditoría', sem:'Séptimo semestre', prereqs:['derecho-act-emp-ii','leg-lab-seg-social','control-interno','contab-superior-i'], minCreditsRequired:160},
+      {id:'tributaria-ii', title:'Tributaria II', credits:10, area:'Impuestos y Normativa', sem:'Séptimo semestre', prereqs:['tributaria-i']},
+      {id:'finanzas-corporativas', title:'Finanzas Corporativas', credits:10, area:'Administración', sem:'Séptimo semestre', prereqs:['modelos-sistemas-costos','mat-financiera','estadistica','adm-gest-orga-i'], minCreditsRequired:180},
+
+      {id:'auditoria-interna-2024', title:'Auditoría Interna (2024)', credits:5, area:'Gestión y Tecnología', sem:'Octavo semestre', prereqs:['auditoria-i']},
+      {id:'informes-profesionales', title:'Informes Profesionales del Contador Público', credits:10, area:'Contabilidad y Auditoría', sem:'Octavo semestre', prereqs:['auditoria-i']},
+      {id:'contab-sig-erp-2024', title:'Contabilidad en SIG/ERP (2024)', credits:5, area:'Gestión y Tecnología', sem:'Octavo semestre', minCreditsRequired:180},
+
+      // Perfil Asesoría Financiera (optativas / perfil)
+      {id:'analisis-macroecon-aplic', title:'Principios de Análisis Macroeconómico Aplicado', credits:10, area:'Economía', sem:'Perfil Asesoría Financiera', prereqs:['macro']},
+      {id:'proyectos-inversion', title:'Proyectos de Inversión', credits:5, area:'Administración', sem:'Perfil Asesoría Financiera'},
+      {id:'economia-gestion-bancaria', title:'Economía y Gestión Bancaria', credits:10, area:'Economía', sem:'Perfil Asesoría Financiera'},
+      {id:'fintech', title:'Fintech', credits:5, area:'Gestión y Tecnología', sem:'Perfil Asesoría Financiera'},
+      {id:'economia-finanzas-publicas', title:'Economía y Finanzas Públicas', credits:10, area:'Economía', sem:'Perfil Asesoría Financiera', prereqs:['microeconomia']}
+    ];
+
+    const STORAGE_KEY = 'malla_contador_udelar_v1';
+
+    function loadProgress(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw? JSON.parse(raw): {};
+      }catch(e){return {}};
+    }
+    function saveProgress(state){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    // helpers
+    function approvedCredits(state){
+      return subjects.reduce((s,sub)=> state[sub.id]? s+sub.credits : s, 0);
+    }
+
+    function missingPrereqs(sub, state){
+      const missing = [];
+      if(sub.prereqs && sub.prereqs.length){
+        for(const pid of sub.prereqs){ if(!state[pid]){ const ps = subjects.find(x=>x.id===pid); missing.push(ps?ps.title:pid);} }
+      }
+      if(sub.minCreditsRequired){
+        const have = approvedCredits(state);
+        if(have < sub.minCreditsRequired) missing.push(`${sub.minCreditsRequired} créditos totales (tienes ${have})`);
+      }
+      return missing;
+    }
+
+    function render(){
+      const board = document.getElementById('board');
+      board.innerHTML='';
+      const state = loadProgress();
+      // group by semester order
+      const order = [
+        'Primer semestre','Segundo semestre','Tercer semestre','Cuarto semestre','Quinto semestre','Sexto semestre','Séptimo semestre','Octavo semestre','Perfil Asesoría Financiera'
+      ];
+      for(const sem of order){
+        const col = document.createElement('div'); col.className='column';
+        const wrap = document.createElement('div'); wrap.className='col-wrap';
+        const h = document.createElement('h2'); h.textContent = sem; wrap.appendChild(h);
+        const subs = subjects.filter(s=>s.sem===sem);
+        if(subs.length===0){ const emp = document.createElement('div'); emp.style.color= 'var(--muted)'; emp.style.padding='8px 0'; emp.textContent='(sin materias)'; wrap.appendChild(emp); }
+        for(const s of subs){
+          const div = document.createElement('div'); div.className='subject'; div.dataset.id = s.id;
+          if(state[s.id]) div.classList.add('approved');
+          const top = document.createElement('div'); top.className='top';
+          const t = document.createElement('div'); t.innerHTML = `<div class="title">${s.title}</div><div class="meta">${s.credits} cr · <span class="area">${s.area}</span></div>`;
+          const right = document.createElement('div'); right.className='controls';
+          const badge = document.createElement('div'); badge.className='badge'; badge.textContent = state[s.id]? 'Aprobada' : 'Pendiente';
+          right.appendChild(badge);
+          top.appendChild(t); top.appendChild(right);
+          div.appendChild(top);
+          // prereqs small
+          if(s.prereqs && s.prereqs.length){
+            const p = document.createElement('div'); p.className='meta'; p.style.fontSize='12px'; p.textContent = 'Requiere: ' + s.prereqs.map(id=>{const o=subjects.find(x=>x.id===id);return o?o.title:id}).join(', ');
+            div.appendChild(p);
+          }
+          // compute lock
+          const missing = missingPrereqs(s, state);
+          if(missing.length){
+            div.classList.add('locked');
+            const tt = document.createElement('div'); tt.className='tooltip'; tt.innerHTML = '<strong>Faltan:</strong><ul style="margin:6px 0 0 14px;padding:0;line-height:1.4">' + missing.map(m=>`<li>${m}</li>`).join('') + '</ul>';
+            div.appendChild(tt);
+          }
+
+          // click behavior
+          div.addEventListener('click', (e)=>{
+            e.preventDefault();
+            const id = s.id;
+            const state = loadProgress();
+            const missing = missingPrereqs(s, state);
+            if(missing.length){
+              // do nothing (but show small pulse)
+              div.animate([{transform:'scale(1)'},{transform:'scale(0.995)'},{transform:'scale(1)'}],{duration:160});
+              return;
+            }
+            // toggle approval
+            if(state[id]) delete state[id]; else state[id] = true;
+            saveProgress(state);
+            render();
+          });
+
+          wrap.appendChild(div);
+        }
+        col.appendChild(wrap);
+        board.appendChild(col);
+      }
+
+      document.getElementById('totals').textContent = `Créditos aprobados: ${approvedCredits(state)} (guardado en localStorage)`;
+    }
+
+    // actions
+    document.getElementById('clear').addEventListener('click', ()=>{ if(confirm('¿Borrar todo el progreso?')){ localStorage.removeItem(STORAGE_KEY); render(); } });
+    document.getElementById('export').addEventListener('click', ()=>{
+      const state = loadProgress();
+      const exported = Object.keys(state);
+      const blob = new Blob([JSON.stringify({exported, byName: exported.map(id=>subjects.find(s=>s.id===id)?.title)},null,2)],{type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'progreso_malla_contador.json'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    // initialize
+    render();
+  </script>
+</body>
+</html>
